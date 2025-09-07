@@ -1,0 +1,70 @@
+name: Invite User to Org
+
+on:
+  # This workflow triggers when a pull request is closed,
+  # including when it is merged.
+  pull_request:
+    types: [closed]
+
+jobs:
+  invite-user:
+    # This condition ensures the job only runs if the pull request was merged.
+    # It will not run if the PR was simply closed without merging.
+    if: github.event.pull_request.merged == true
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout merged branch
+        uses: actions/checkout@v4
+        with:
+          # We check out the head branch of the PR to access the file that was added.
+          ref: ${{ github.event.pull_request.head.ref }}
+          
+      - name: Downloading InstaInvite
+        uses: robinraju/release-downloader@v1.10
+        with:
+          repository: ${{ github.repository }}
+          latest: true
+          fileName:  "instainvite_linux"
+          out-file-path: "bin"
+          token: ${{ secrets.GH_TOKEN }}
+
+      - name: Read user data file
+        id: read-data
+        run: |
+          FILE_PATH="invites/${{ github.event.pull_request.title }}"
+          
+          if [[ -z "$FILE_PATH" ]]; then
+            echo "Error: No new or modified files found in the pull request."
+            exit 1
+          fi
+          
+          echo "Found user data file at: $FILE_PATH"
+          FILE_CONTENT=$(cat "$FILE_PATH")
+          
+          # Parse the JSON content
+          USERNAME=$(echo "$FILE_CONTENT" | jq -r '.username // ""')
+          EMAIL=$(echo "$FILE_CONTENT" | jq -r '.email // ""')
+          ROLE=$(echo "$FILE_CONTENT" | jq -r '.role // "direct_member"')
+          
+          # Convert the teams array to a comma-separated string
+          TEAMS=$(echo "$FILE_CONTENT" | jq -r '.teams | join(",") // ""')
+          
+          # Set the values as step outputs
+          echo "username=$USERNAME" >> $GITHUB_OUTPUT
+          echo "email=$EMAIL" >> $GITHUB_OUTPUT
+          echo "role=$ROLE" >> $GITHUB_OUTPUT
+          echo "teams=$TEAMS" >> $GITHUB_OUTPUT
+          
+      - name: Sending Invite
+        env:
+          GH_TOKEN: ${{ secrets.GH_TOKEN }}
+          INV_MODE: "invite_user"
+          INV_USERNAME: ${{ steps.read-data.outputs.username }}
+          INV_EMAIL: ${{ steps.read-data.outputs.email }}
+          INV_ROLE: ${{ steps.read-data.outputs.role }}
+          INV_TEAM: ${{ steps.read-data.outputs.teams }}
+        run: |
+          cd bin
+          chmod +x instainvite_linux
+          ./instainvite_linux

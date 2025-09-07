@@ -1,0 +1,32 @@
+name: Create Invite PR
+
+on:
+  issues:
+    types: [opened]
+
+jobs:
+  create-invite-pr:
+    runs-on: ubuntu-latest
+    env:
+      INV_MODE: "create_pr"
+      GH_TOKEN: "${{ secrets.GH_TOKEN }}"
+      GEMINI_KEY: "${{ secrets.GEMINI_KEY }}"
+      ISSUE_TITLE: "${{ github.event.issue.title }}"
+      ISSUE_BODY: "${{ github.event.issue.body }}"
+    
+    steps:
+      - name: Download InstaInvite
+        uses: robinraju/release-downloader@v1.10
+        with:
+          repository: ${{ github.repository }}
+          latest: true
+          fileName:  "instainvite_linux"
+          out-file-path: "bin"
+          token: ${{ secrets.GH_TOKEN }}
+          
+      - name: Parsing issue body
+        run: |
+          cd bin
+          chmod +x instainvite_linux
+          ./instainvite_linux
+          
